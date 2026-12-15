@@ -1,351 +1,437 @@
 # -*- coding: utf-8 -*-
-"""Peça 02. Execute com _RunPythonScript no Rhino 5, em mm.
-O gerador também pode ser importado por Python 3 com rhino3dm.
-Cada curva é definida pelo grau e por pontos (x,y,z,peso).
+"""Peça 02 | construção por contornos, em milímetros.
+No Rhino 5 use _RunPythonScript. A vista inferior usa X à direita e Y para baixo.
 """
 from __future__ import division
 import math
-from math import pi, sin, cos, sqrt, atan2, radians
+from math import pi, sin, cos, radians, atan2, hypot, sqrt
 try:
     import Rhino.Geometry as G
     import rhinoscriptsyntax as rs
     import scriptcontext as sc
-    RHINO = True
+    RHINO=True
 except ImportError:
     import rhino3dm as G
-    RHINO = False
+    RHINO=False
 
-CAMPOS = [
-    (u'Diâmetro externo',90.), (u'Diâmetro da passagem',52.),
-    (u'Altura total, incluindo as travas',23.),
-    (u'Altura das travas até a base plana',8.3),
-    (u'Diâmetro do anel sob o canal',64.5),
-    (u'Espessura da borda externa',10.),
-    (u'Profundidade do canal a partir da borda',2.9),
-    (u'Saliência radial do gancho da trava',1.65),
-    (u'Recuo da trava em relação ao furo',.35),
-    (u'Profundidade na parede do rebaixo',2.7),
-    (u'Margem do furo até os rebaixos',3.2),
-    (u'Margem externa dos rebaixos',3.4),
-    (u'Arco da base de cada trava (°)',30.),
-    (u'Centro da trava 1 (°)',12.),
-    (u'Centro da trava 2 (°)',162.),
-    (u'Centro da trava 3 (°)',267.),
-    (u'Ângulo do batente do canal (°)',56.5),
-    (u'Arco do batente até o canal pleno (°)',120.5),
-    (u'Centro do primeiro rebaixo (°)',81.25),
-    (u'Passo entre rebaixos (°)',27.5),
-    (u'Abertura de cada rebaixo (°)',17.5),
-    (u'Arco inicial do patamar largo (°)',45.),
-    (u'Recuo do degrau em relação à borda',1.55)]
-PADRAO = [v for k,v in CAMPOS]
+CAMPOS=[
+ (u'Diâmetro externo (mm)',90.),(u'Passagem circular (mm)',52.),
+ (u'Altura total (mm)',23.),(u'Espessura da borda (mm)',10.),
+ (u'Altura das travas (mm)',8.15),(u'Profundidade máxima do canal (mm)',2.45),
+ (u'Centro do furo em X (mm)',-.20),(u'Centro do furo em Y (mm)',.80),
+ (u'Comprimento do degrau (mm)',10.75),(u'Ajuste da curva externa direita (mm)',0.),
+ (u'Ajuste da boca à direita (mm)',0.),(u'Projeção dos ganchos (mm)',1.65),
+ (u'Esquerda | centro (°)',183.5),(u'Esquerda | abertura (°)',31.),
+ (u'Direita | centro (°)',-25.),(u'Direita | abertura (°)',30.),
+ (u'Inferior | centro (°)',78.5),(u'Inferior | abertura (°)',29.),
+ (u'Esquerda | recuo externo (mm)',.38),(u'Direita | recuo externo (mm)',.42),
+ (u'Inferior | recuo externo (mm)',.37),
+ (u'Profundidade dos rebaixos (mm)',3.1),(u'Margem externa dos rebaixos (mm)',3.45),
+ (u'Primeiro rebaixo (°)',-1.5),(u'Passo dos sete rebaixos (°)',27.5),
+ (u'Abertura dos rebaixos (°)',17.4),(u'Altura da boca até a passagem (mm)',2.85)]
+PADRAO=[v for n,v in CAMPOS]
+CHAVE='P02_Perfis_2026_01'
+NOMES=['00 Corpo','01 Contorno inferior','02 Boca e passagem','03 Travas',
+       '04 Secoes do canal','05 Rebaixos','06 Perfil superior','07 Eixos e centros',
+       '08 Marcas aproximadas']
+CORES=[(66,75,83),(216,53,40),(28,115,165),(25,147,125),(168,87,48),
+       (70,109,51),(113,60,137),(95,119,139),(128,93,72)]
+# Pontos de controle Bezier no referencial da primeira anotação, com a
+# etiqueta para cima. A continuação foi registrada pela quina do degrau.
+# Cada grupo contém dois controles e o ponto de chegada.
+EXTERNO=[
+ (98.,95.), (139.6,55.8),(197.,29.9),(255.,37.),
+ (303.4,52.5),(343.2,90.7),(375.,129.),
+ (386.0,142.25),(394.8,153.5),(399.,166.),
+ (405.5,185.35),(406.,212.9),(406.,238.),
+ (406.,268.55),(403.9,294.2),(390.,322.),
+ (379.,344.),(358.55,361.35),(339.,376.),
+ (310.,397.75),(284.,411.),(243.,411.),
+ (200.,411.),(161.,394.),(130.,364.),
+ (99.,334.),(82.,297.),(82.,254.),
+ (82.,234.),(86.,220.),(93.,202.),
+ (103.,176.3),(119.35,154.9),(135.,133.)]
+INTERNO=[
+ (121.,206.), (137.7,159.9),(183.25,126.5),(233.,125.),
+ (291.45,123.24),(348.8,162.25),(367.,218.),
+ (370.4,228.4),(373.5,228.8),(373.,242.),
+ (371.38,284.83),(354.9,325.6),(327.,358.),
+ (305.4,383.09),(269.,385.5),(241.,385.5),
+ (169.,385.5),(111.,325.),(111.,255.),
+ (111.,236.),(115.3,221.73),(121.,206.)]
+
+def ler_tracado(m):
+    D,d,H,esp,h,prof,dx,dy,passo,afora,adentro=m[:11]
+    # As escalas da boca e da pista são independentes.
+    ext=[((x-241.4)*D/442.8,(y-251.1)*D/442.8) for x,y in EXTERNO]
+    boca=[((x-240.42)*d/255.84+dx,(y-255.)*d/255.84+dy) for x,y in INTERNO]
+    for pts,i,g in [(ext,9,afora),(boca,9,adentro)]:
+        for k in range(i-5,i+6):
+            w=.5+.5*cos(pi*(k-i)/6.)
+            x,y=pts[k]
+            pts[k]=(x+g*w,y)
+    x,y=ext[0]
+    s=1.-passo/hypot(x,y)
+    fim=(x*s,y*s)
+    for i,q in [(-2,.72),(-3,.24)]:
+        ext[i]=tuple(v+(p-b)*q for v,p,b in zip(ext[i],fim,ext[-1]))
+    ext[-1]=fim
+    return ext,boca
+
+def pedacos(p):
+    return [p[i:i+4] for i in range(0,len(p)-1,3)]
+
+def separar(p,t):
+    a,b=[p[0]],[p[-1]]
+    while len(p)>1:
+        p=[tuple(x+t*(y-x) for x,y in zip(v,w)) for v,w in zip(p,p[1:])]
+        a.append(p[0])
+        b.append(p[-1])
+    return a,b[::-1]
+
+def polar(p):
+    return atan2(p[1],p[0])
+
+def localizar(p,t):
+    # Interseção com uma semirreta pelo eixo da peça.
+    u,v=cos(t),sin(t)
+    for i,c in enumerate(pedacos(p)):
+        if (t-polar(c[0]))%(2*pi)<=(polar(c[-1])-polar(c[0]))%(2*pi)+1.e-9:
+            f=[u*y-v*x for x,y in c]
+            a,b=0.,1.
+            for j in range(41):
+                k=(a+b)*.5
+                w=1.-k
+                if w*w*w*f[0]+3*w*w*k*f[1]+3*w*k*k*f[2]+k*k*k*f[3]<0.:
+                    a=k
+                else:
+                    b=k
+            return i,(a+b)*.5
+    raise ValueError(u'Confira o ângulo da trava e o degrau.')
+
+def raio_em(p,t):
+    i,x=localizar(p,t)
+    return hypot(*separar(pedacos(p)[i],x)[0][-1])
 
 def linha(a,b):
-    return 1,[tuple(a)+(1.,),tuple(b)+(1.,)]
+    return 1,[tuple(a[:3])+(1.,),tuple(b[:3])+(1.,)]
 
 def inverter(c):
-    return c[0],list(reversed(c[1]))
+    return c[0],c[1][::-1]
 
-def ao_contrario(cs):
-    return [inverter(c) for c in reversed(cs)]
+def contrario(lista):
+    return [inverter(c) for c in lista[::-1]]
 
 def transformar(c,func):
     return c[0],[tuple(func(x,y,z))+(w,) for x,y,z,w in c[1]]
 
-def arco(x,y,z,rx,ry,a,b):
-    n = max(1,int(math.ceil(abs(b-a)/(pi/2)-1e-8)))
-    ang = (b-a)/(2*n)
-    pts=[]
-    for i in range(2*n+1):
-        t=a+ang*i
-        w=cos(ang) if i%2 else 1.
-        pts.append((x+rx*cos(t)/w,y+ry*sin(t)/w,z,w))
-    if abs(b-a-2*pi)<1.e-10:
-        pts[-1]=pts[0]
-    return 2,pts
+def em_z(p,z):
+    return 3,[(x,y,z,1.) for x,y in p]
 
-def circulo(x,y,z,r):
-    return arco(x,y,z,r,r,0,2*pi)
+def radial(r,a,z,w=1.):
+    return r*cos(a),r*sin(a),z,w
 
-def perfil(raio,z,r,a,b):
-    return [(u,v,w) for u,v,_,w in arco(raio,z,0,r,r,a,b)[1]]
+def arco(a,b,r,z,x=0.,y=0.):
+    # Arco circular racional elevado ao grau 3 para combinar com o traçado.
+    m=(a+b)*.5
+    c=cos((b-a)*.5)
+    w=(1.+2*c)/3.
+    def meio(k):
+        return (x+r*(cos(k)+2.*cos(m))/(3.*w),
+                y+r*(sin(k)+2.*sin(m))/(3.*w),z,w)
+    def fim(k):
+        return x+r*cos(k),y+r*sin(k),z,1.
+    return [fim(a),meio(a),meio(b),fim(b)]
 
-def segmento(a,b):
-    return [a+(1.,),b+(1.,)]
+def juntar(lista):
+    v=lista[0][:]
+    for a in lista[1:]:
+        v.extend(a[1:])
+    return v
 
-def secao(pr,x=0.,y=0.,ang=0.):
-    return len(pr)-1,[(x+r*cos(ang),y+r*sin(ang),z,w) for r,z,w in pr]
+def amostrar(f):
+    # Cúbica interpolante com pontos a 1/3 e 2/3 do trecho.
+    a,b,c,d=[f(j/3.) for j in range(4)]
+    def meio(u,v,x,y):
+        return tuple((-5*i+18*j-9*k+2*l)/6. for i,j,k,l in zip(u,v,x,y))
+    return [a,meio(a,b,c,d),meio(d,c,b,a),d]
 
-def construir(medidas):
-    # Z0 passa pelas pontas das travas. Todos os ângulos usam a vista de topo.
-    D,d,H,h,dc,esp,prof,gancho,recuo,fundo,margem_i,margem_e=medidas[:12]
-    arco_t,t1,t2,t3,bat,rampa,primeiro,passo,abertura,plataforma=map(radians,medidas[12:22])
-    recuo_degrau=medidas[22]
-    R,r,rc=D/2,d/2,dc/2
+def construir(m):
+    D,d,H,esp,h,prof,dx,dy,degrau,extra,folga,gancho=m[:12]
+    fundo,margem,inicio,passo,abert,boca=m[21:]
+    R,r=D/2.,d/2.
     base=H-esp
     des=base-h
-    teto=base+prof
-    ri,ro=r+recuo,rc-.35
-    larg=ro-ri
-    ra,rb=r+margem_i,R-margem_e
-    ts=[t1,t2,t3]
-    if not all(0<v<1000 for v in medidas[:12]) or not all(abs(v)<=3600 for v in medidas[12:]):
-        raise ValueError(u'Confira as medidas em mm e os ângulos.')
-    if not (r>=12 and r+3.5<rc<R-7 and 1.5<des and prof>=.8 and h>=4.5):
-        raise ValueError(u'Confira os diâmetros e as alturas. A borda e as travas precisam deixar mais de 1,5 mm para o desnível.')
-    if not (r+1.9<ra<rc-.4 and ra+7<rb<R-1.45 and H-max(fundo,3.7)>teto+.8 and H>h+10):
-        raise ValueError(u'Confira as margens dos rebaixos e a espessura entre os rebaixos e o canal.')
-    if not (.8<=fundo<=5 and .35<=gancho<=3.5 and 3.4<=larg and .05<=recuo and gancho<.9*larg):
-        raise ValueError(u'Confira o recuo e o gancho das travas, a passagem e a profundidade dos rebaixos.')
-    if not (radians(8)<=arco_t<=radians(60) and radians(4)<=plataforma<=radians(90) and plataforma+radians(8)<=rampa<=pi):
-        raise ValueError(u'Trava de 8° a 60°, patamar de 4° a 90° e arco total até 180°. Reserve ao menos 8° para a transição.')
-    if not (radians(8)<=abertura<passo-radians(1.) and 6*passo+abertura<radians(355)):
-        raise ValueError(u'Confira a abertura e o passo dos sete rebaixos.')
-    if any((t-s)%(2*pi)<arco_t+.02 for i,t in enumerate(ts) for j,s in enumerate(ts) if i!=j):
-        raise ValueError(u'Duas travas se sobrepõem. Confira os ângulos.')
-    patches,planos,guias=[],[],[]
-    def guia(cam,nome,cs):
-        guias.extend((cam,nome,c) for c in cs)
-    def faixa(filas,grau=1,ordem=2):
-        # Linhas de controle em U, de baixo para cima em V na parede externa.
-        patches.append((ordem,grau,[list(f) for f in zip(*filas)]))
-    def anel(a,b,rad,z):
-        return arco(0,0,z,rad,rad,a,b)[1]
-    def extremos(filas,grau,i):
-        return grau,[fila[i] for fila in filas]
-    def mover(fila,z):
-        return [(x,y,z,w) for x,y,_,w in fila]
-    def horizontal(fila):
-        return 2,fila
-    def girar(angulos,pr,grau):
-        # Os intervalos são arcos racionais exatos.
-        folhas=[]
-        for raio,z,peso in pr:
-            pts=[]
-            for a,b in zip(angulos,angulos[1:]):
-                setor=anel(a,b,raio,z)
-                if pts:
-                    setor=setor[1:]
-                pts.extend((x,y,Z,w*peso) for x,y,Z,w in setor)
-            folhas.append(pts)
-        faixa(folhas,grau)
-        return folhas
-    def cubica(pares):
-        return [(x,z,1.) for x,z in pares]
-    def dividir(a,b):
-        # Inclui os quadrantes para facilitar a cotagem das vistas ortogonais.
-        chaves=[a]+[k*pi/2 for k in range(int(math.floor(a*2/pi))+1,int(math.ceil(b*2/pi)))
-                    if a+.004<k*pi/2<b-.004]+[b]
-        lista=[a]
-        for m,n in zip(chaves,chaves[1:]):
-            qtd=max(1,int(math.ceil((n-m)/radians(32))))
-            lista.extend(m+(n-m)*i/qtd for i in range(1,qtd+1))
-        return lista
+    encontro=H-8.35
+    if not all(abs(x)<1000 for x in m):
+        raise ValueError(u'Confira os valores numéricos.')
+    if not (R>r+13. and r>13. and 4.<h and des>1.8 and .5<prof and
+            .8<boca and h+boca<encontro-.4 and .5<fundo and
+            max(4.3,fundo)+prof+1.<esp and .3<gancho<3.5):
+        raise ValueError(u'Confira o espaço entre o canal, a boca, as travas e os rebaixos.')
+    if not (7.<abert<passo-2. and passo*6.+abert<340. and 2.<margem<6. and
+            4.<degrau<R-r-1. and -1.8<extra<1.8 and -1.5<folga<1.5 and hypot(dx,dy)<1.6):
+        raise ValueError(u'Confira os perfis do anel, o centro da passagem ou os ângulos dos rebaixos.')
+    ext,ab=ler_tracado(m)
+    malhas,planos,guias=[],[],[]
+    def ref(k,n,*curvas):
+        guias.extend(('%02d'%k,n,c) for c in curvas)
+    def pele(filas,v=3,u=3):
+        malhas.append((u,v,[list(t) for t in zip(*filas)]))
+    def tampa(z,voltas,invertida=False,ang=None):
+        planos.append((z,voltas,invertida,ang))
+    def curva_r(raios,t):
+        return 3,[radial(q,t,z) for q,z in raios]
+    def pol(t):
+        return (t+pi)%(2.*pi)-pi
+    # A largura deve ser suficiente ao longo de todo o anel.
+    for t in range(-180,180,3):
+        if raio_em(ext,radians(t))-raio_em(ab,radians(t))<1.3:
+            raise ValueError(u'O contorno da boca está muito perto da borda do anel.')
+    # Face da etiqueta. Uma única linha fecha o degrau entre as duas
+    # extremidades do desenho. A borda chega diretamente à parede nessa faixa.
+    borda=R-.38
+    e0=polar(ext[0])
+    deg=linha(ext[-1]+(h,),ext[0]+(h,))
+    ref(1,u'Degrau',deg)
+    ref(1,u'Patamar da etiqueta',em_z(ext[:7],h))
+    ref(1,u'Curva pela trava direita',em_z(ext[6:19],h))
+    ref(1,u'Contorno inferior e esquerdo',em_z(ext[18:],h))
+    ref(2,u'Boca traçada na face das travas',em_z(ab,h))
+    # Perfil da pista em dez controles. A profundidade e a largura mudam
+    # da saída do patamar ao batente. A borda externa mantém a cota base.
+    baixo=[]
+    alto=[]
+    linha_ext=[]
+    secoes=[]
+    # Índices nas estações do desenho. Mais profundidade perto do batente.
+    niveis=[0.,0.,.16,.37,.58,.71,.82,.9,.94,.965,.99,1.]
+    def secao(p,q,k):
+        # p é o contorno traçado, q é a borda torneada.
+        A=[(0.,0.),(.11,.14),(.23,.27),(.35,.4),(.46,.51),
+           (.57,.62),(.68,.73),(.79,.84),(.90,.93),(1.,1.)]
+        B=[(0.,0.),(.003,.39),(.02,.76),(.12,1.+prof/des*.35),
+           (.20,1.+prof/des*.75),(.35,1.+prof/des),(.54,1.+prof/des),
+           (.75,1.+prof/des),(.925,1.),(1.,1.)]
+        mult=min(1.,k*1.9)
+        out=[]
+        for i,((s0,z0),(s1,z1)) in enumerate(zip(A,B)):
+            s=s0+(s1-s0)*mult
+            v=z0+(min(z1,1.)-z0)*mult+max(0.,z1-1.)*k
+            if i==9:
+                out.append(q)
+            else:
+                out.append((p[0]+s*(q[0]-p[0]),p[1]+s*(q[1]-p[1]),h+des*v,1.+s*(q[3]-1.)))
+        return out
+    # Quebras nos quadrantes da parede externa para a cotagem ortogonal.
+    estacoes=[]
+    for i,c in enumerate(pedacos(ext)):
+        a=polar(c[0])
+        b=a+(polar(c[-1])-a)%(2.*pi)
+        q=(1+math.floor(2.*a/pi))*pi/2.
+        p0,p1=niveis[i:i+2]
+        if a+1.e-7<q<b-1.e-7:
+            _,t=localizar(c,q)
+            esquerda,direita=separar(c,t)
+            meio=p0+(p1-p0)*t
+            estacoes.extend([(esquerda,p0,meio,i),(direita,meio,p1,-1)])
+        else:
+            estacoes.append((c,p0,p1,i))
+    for c,p0,p1,i in estacoes:
+        a=polar(c[0])
+        b=a+(polar(c[-1])-a)%(2.*pi)
+        parede=arco(a,b,borda,base)
+        sup=arco(a,b,R-.58,H)
+        corpo=[parede,arco(a,b,borda,H-.7),arco(a,b,R,H-.62),
+               arco(a,b,R,H-.46),arco(a,b,R,H-.2),arco(a,b,R-.22,H),sup]
+        # Trecho cilíndrico independente e pequeno lábio arredondado.
+        cilindro=arco(a,b,borda,H-.92)
+        pele([parede,cilindro],1)
+        pele([cilindro]+corpo[1:])
+        alto.append((3,sup))
+        p=em_z(c,h)
+        baixo.append(p)
+        cols=[secao(t,q,p0+(p1-p0)*j/3.) for j,(t,q) in enumerate(zip(c,parede))]
+        malhas.append((3,3,cols))
+        linha_ext.append(parede)
+        secoes.append((3,cols[0]))
+        if i in (0,1,2,3,4,6,8,10):
+            ref(4,u'Seção %02d'%(i+1),(3,cols[0]))
+    # A parede do batente inclui a seção inteira do canal.
+    fim=(3,cols[-1])
+    tampa(0.,[[deg,secoes[0],inverter(fim)]],False,e0)
+    ref(4,u'Pista no batente',fim)
+    ref(4,u'Encontro da pista com a parede',(3,juntar(linha_ext)))
+    ref(7,u'Eixo do degrau',linha((0.,0.,h),ext[0]+(h,)))
+    ref(1,u'Borda externa',(3,juntar([arco(i*pi/2.,(i+1)*pi/2.,R,H-.46) for i in range(4)])))
+    for i in range(4):
+        ref(2,u'Passagem circular',(3,arco(i*pi/2.,(i+1)*pi/2.,r,h+boca,dx,dy)))
 
-    # Parede, concordância do furo e sete rebaixos cegos.
-    borda=R-.65
-    labio=R-.24
-    boca=H-3.5
-    cil=H-8.
-    curva_boca=cubica([(ra,boca),(ra-.48*(ra-r),boca-1.35),(r,cil+1.45),(r,cil)])
-    canto=min(1.55,.09*(rb-ra)+.4)
-    rm=rb-canto
-    meio=ra+(rm-ra)*.6
-    topo=cubica([(rm,H),(rm-1.3,H),(meio+1.35,H),(meio,H),
-                 (meio-3.6*(meio-ra)/6.4,H),(ra+.48*(ra-r),boca+1.35),(ra,boca)])
-    # Inclinação do piso em relação à parede externa do rebaixo.
-    altura_piso=H-fundo
-    a0=primeiro-abertura/2
-    interno=[]
-    externo=[]
+    # Abertura inferior recortada pelas direções das nervuras. Cada corte
+    # é feito na cúbica original pelo algoritmo de De Casteljau.
+    ab_c=pedacos(ab)
+    def cortar(a,b):
+        i,t=localizar(ab,a)
+        j,u=localizar(ab,b)
+        partes=[]
+        if i==j and t<u:
+            partes.append(separar(separar(ab_c[i],u)[0],t/u)[1])
+        else:
+            if t<1.-1.e-7:
+                partes.append(separar(ab_c[i],t)[1])
+            k=(i+1)%len(ab_c)
+            while k!=j:
+                partes.append(ab_c[k])
+                k=(k+1)%len(ab_c)
+            if u>1.e-7:
+                partes.append(separar(ab_c[j],u)[0])
+        return partes
+    aberturas=[]
+    recortes=[]
+    def avancar(a,b):
+        return a+(b-a)%(2.*pi)
+    rt=R-9.45
+    ri=r+3.2
+    rb=R-margem
+    za=H-3.55
+    if not (rt>ri+2.5 and rb-rt>2.1):
+        raise ValueError(u'Confira as margens junto aos rebaixos.')
+    # Entrada da face superior, com perfil arredondado em direção ao furo.
+    lombo=[(rt,H),(rt-2.65,H),(ri+1.25,H-2.02),(ri,za)]
+    ang=radians(abert)
+    ini=radians(inicio)-ang/2.
     for k in range(7):
-        a=a0+k*passo
-        b=a+abertura
-        fim=a+passo if k<6 else a0+2*pi
-        delta=min(.24*abertura,canto/rb)
-        for cava,angulos in [(True,[a,a+delta,b-delta,b]),(False,dividir(b,fim))]:
-            # As duas faces se ligam por superfícies planas junto à borda e ao furo.
-            ext=girar(angulos,segmento((R,base),(R,H-.65)),1)
-            externo.append(horizontal(ext[0]))
-            giro=girar(angulos,perfil(borda,H-.65,.65,0,pi/2),2)
-            interno.append(horizontal(girar(angulos,segmento((r,cil),(r,h)),1)[-1]))
-            jun=girar(angulos,curva_boca,3)
-            if not cava:
-                girar(angulos,segmento((borda,H),(rm,H)),1)
-                girar(angulos,topo,3)
+        x=ini+k*radians(passo)
+        y=x+ang
+        prox=ini+(k+1)*radians(passo) if k<6 else ini+2*pi
+        canto=min(1.65/rb,ang*.18)
+        for cheio,quebras in [(False,[x,x+canto,y-canto,y]),(True,[y,prox])]:
+            partes=[]
+            for a,b in zip(quebras,quebras[1:]):
+                n=int(math.ceil((b-a)/radians(48)))
+                for j in range(n):
+                    partes.extend(cortar(a+(b-a)*j/n,a+(b-a)*(j+1)/n))
+            setores=[(polar(c[0]),avancar(polar(c[0]),polar(c[-1]))) for c in partes]
+            def anel(q,z,ex=0.,ey=0.):
+                return juntar([arco(a,b,q,z,ex,ey) for a,b in setores])
+            entrada=em_z(juntar(partes),h)
+            aberturas.append(entrada)
+            ab0=entrada[1]
+            f0=anel(r,h+boca,dx,dy)
+            f1=anel(r,encontro,dx,dy)
+            def altura(cur,z):
+                return [(a,b,z,w) for a,b,_,w in cur]
+            pele([f0,altura(f0,h+.58*boca),altura(ab0,h+.32*boca),ab0])
+            pele([f1,f0],1)
+            pe=anel(ri,za)
+            joelho=[pe,anel(ri-1.30,za-1.59,.35*dx,.35*dy),
+                    anel(r,encontro+1.95,dx,dy),f1]
+            pele(joelho)
+            if cheio:
+                guia=[anel(v,z) for v,z in lombo]
+                pele(guia)
+                recortes.append((3,guia[0]))
+                if k==6:
+                    ref(6,u'Curva de entrada superior',(3,[s[0] for s in guia]),
+                        (3,[s[0] for s in joelho]),linha(f1[0],f0[0]),
+                        (3,[f0[0],altura(f0,h+.58*boca)[0],altura(ab0,h+.32*boca)[0],ab0[0]]))
                 continue
-            # Três trechos quadráticos formam a borda arredondada em planta.
-            curva_ext=anel(a+delta,b-delta,rb,H)
-            for t,sinal in [(a,1),(b,-1)]:
-                p=(rm*cos(t),rm*sin(t),H,1.)
-                tc=t+sinal*.012*delta
-                q=(rb*cos(tc),rb*sin(tc),H,.76)
-                if sinal==1:
-                    curva_ext=[p,q]+curva_ext
-                else:
-                    curva_ext.extend([q,p])
-            pe=mover(curva_ext,altura_piso)
-            faixa([giro[-1],curva_ext])
-            faixa([curva_ext,pe])
-            apoio=[]
-            for t,u in zip(angulos,angulos[1:]):
-                pts=anel(t,u,ra+.3*(rm-ra),boca+.42*(altura_piso-boca)+.72)
-                apoio.extend(pts[1:] if apoio else pts)
-            costela=[(x*.91,y*.91,z+.22,w) for x,y,z,w in pe]
-            piso=[pe,costela,apoio,jun[0]]
-            faixa(piso,3)
             nome=u'Rebaixo %d'%(k+1)
-            guia('02',nome,[horizontal(curva_ext),horizontal(pe),horizontal(jun[0])])
-            for i,t in [(0,a),(-1,b)]:
-                pared=linha(pe[i][:3],curva_ext[i][:3])
-                acima=(3,[(u*cos(t),u*sin(t),v,w) for u,v,w in topo])
-                abaixo=extremos(piso,3,i)
-                # Contorno anti-horário em (raio, Z). No início a normal é +theta.
-                planos.append((0.,[[inverter(abaixo),pared,acima]],i==0,t))
-                guia('02',nome,[acima,abaixo,pared])
-    guia('01',u'Ø externo',[circulo(0,0,H-.65,R)])
-    guia('01',u'Passagem',[circulo(0,0,h,r)])
-    guia('01',u'Anel inferior',[circulo(0,0,h,rc)])
-    guia('01',u'Limites dos rebaixos',[circulo(0,0,boca,ra),circulo(0,0,H,rb)])
-    guia('03',u'Perfil superior no plano XZ',[(3,[(u,0.,v,w) for u,v,w in topo]),
-            secao(curva_boca),linha((r,0,cil),(r,0,h)),linha((r,0,h),(rc,0,h)),
-            linha((rm,0,H),(borda,0,H)),secao(perfil(borda,H-.65,.65,0,pi/2)),
-            linha((R,0,H-.65),(R,0,base)),linha((R,0,base),(labio,0,base))])
-
-    # Seções do canal em coordenadas (raio, altura). A face inferior plana
-    # usa a mesma curva de borda que o canal, inclusive no degrau esquerdo.
-    def fracao(k):
-        return rc+(labio-rc)*k
-    cheio=[(rc,h),(rc,h+.38*des),(rc,base-.25*des),
-           (fracao(.08),base+.1*prof),(fracao(.16),base+.58*prof),
-           (fracao(.29),teto),(fracao(.51),teto),(fracao(.73),teto),
-           (fracao(.84),base),(labio,base)]
-    limite=labio-.24
-    lateral=[(limite,h+f*des) for f in (0.,.18,.32,.48,.64,.75,.85,.95)]
-    lateral.extend([(labio-.12,base),(labio,base)])
-    def radial(pr,ang):
-        return 3,[(u*cos(ang),u*sin(ang),v,1.) for u,v in pr]
-    def secao_canal(raio):
-        q=(raio-rc)/(limite-rc)
-        return [(u+(x-u)*q,v+(z-v)*q) for (u,v),(x,z) in zip(cheio,lateral)]
-    def trecho(net,a,b,raios):
-        perfis=[secao_canal(valor) for valor in raios]
-        for fila,pr in zip(net,zip(*perfis)):
-            for j,(rad,z) in enumerate(pr):
-                if j>0 or not fila:
-                    fila.append(anel(a,b,rad,z)[j])
-
-    # Um único trecho de largura decrescente liga o patamar ao anel.
-    # Na peça padrão o fim da transição fica na última borda da trava 2.
-    quebra=bat+plataforma
-    final=bat+rampa
-    raio_esquerdo=rc+.45
-    raio_degrau=R-recuo_degrau
-    maximo=R-.62
-    if not (raio_esquerdo+.5<raio_degrau<limite):
-        raise ValueError(u'Confira o recuo do degrau em relação à borda.')
-
-    def topo_largo(q):
-        return raio_degrau+(maximo-raio_degrau)*q
-    largura=min(radians(3.),plataforma*.15,(final-quebra)*.12)
-    angulos=[bat]
-    controles=[]
-    def grupo(fim,meios):
-        primeiro=angulos[-1]
-        angulos.extend(primeiro+(fim-primeiro)*j/len(meios) for j in range(1,len(meios)+1))
-        controles.extend(meios)
-    grupo(quebra-largura,[topo_largo(q) for q in (.08,.30,.86,.997,1.)])
-    grupo(quebra+largura,[maximo])
-    # A largura cai a uma taxa constante e desacelera no último terço.
-    # O último controle e o ponto final têm raio rc, de modo que a
-    # tangente de chegada coincide com a da seção circular do canal.
-    n=12
-    m=4
-    def queda(j):
-        return j*(j-1) if j<=m else m*(2*j-m-1)
-    escala=(maximo-rc)*(final-quebra-largura)/(m*((2*n-m)*(final-quebra)+m*largura))
-    grupo(final,[rc+escala*queda(j) for j in range(n,0,-1)])
-
-    # O valor no nó comum pondera as tangentes dos dois arcos racionais.
-    # Assim a mudança de direção não cria uma quina artificial no canal.
-    senos=[sin((b-a)/2) for a,b in zip(angulos,angulos[1:])]
-    nos_radiais=[raio_degrau]
-    for j in range(1,len(controles)):
-        u,v=senos[j-1],senos[j]
-        nos_radiais.append((v*controles[j-1]+u*controles[j])/(u+v))
-    nos_radiais.append(rc)
-    malha=[[] for par in cheio]
-    for j,controle in enumerate(controles):
-        trecho(malha,angulos[j],angulos[j+1],[nos_radiais[j],controle,nos_radiais[j+1]])
-    contorno_scan=horizontal(malha[0][:])
-    faixa(malha,3)
-
-    # Concordância curta do anel com o canto interno do batente.
-    normal=[[] for par in cheio]
-    aproxima=bat+2*pi-radians(10.)
-    setores=dividir(final,aproxima)
-    for a,b in zip(setores,setores[1:]):
-        trecho(normal,a,b,[rc,rc,rc])
-    trecho(normal,aproxima,bat+2*pi,[rc,rc,raio_esquerdo])
-    faixa(normal,3)
-    corte=linha(normal[0][-1][:3],malha[0][0][:3])
-    colar=[corte,horizontal(malha[0]),horizontal(normal[0])]
-    aba=[horizontal(malha[-1]),horizontal(normal[-1])]
-    degrau=[corte,extremos(malha,3,0),inverter(extremos(normal,3,-1))]
-    planos.append((0.,[degrau],False,bat))
-    planos.append((base,[externo,ao_contrario(aba)],True,None))
-    guia('03',u'Perfil do canal em XZ',[radial(cheio,0)])
-    guia('04',u'Batente',degrau)
-    guia('04',u'Fim da transição',[radial(cheio,final)])
-    guia('04',u'União do patamar com o anel',[colar[1]])
-    guia('04',u'Fundo do canal',[arco(0,0,teto,fracao(.51),fracao(.51),final,aproxima)])
-    # Travas. O lado interno arredondado e o ressalto externo se unem pelas
-    # extremidades inclinadas. A largura angular diminui em direção à ponta.
-    furos=[]
-    for k,t in enumerate(ts):
-        nome=u'Trava %d'%(k+1)
-        def trecho(rad,z):
-            ang=arco_t*(.40+.10*z/h)
-            return anel(t-ang,t+ang,rad,z)
-        def perfil_trava(pts):
-            return [trecho(rad,z*h) for rad,z in pts]
-        def ponto(p):
-            return (p[0]*cos(t),p[0]*sin(t),p[1]*h,1.)
-        fora=[[(ro-.35*larg,0.),(ro-.18*larg,0.),(ro+.56*gancho,.24),(ro+gancho,.405)],
-              [(ro+gancho,.405),(ro,.725)],[(ro,.725),(ro,1.)]]
-        dentro=[[(ri+.44*larg,0.),(ri+.17*larg,0.),(ri,.21),(ri,.405)],
-                [(ri,.405),(ri,.725)],[(ri,.725),(ri,1.)]]
-        for i,(fe,fi) in enumerate(zip(fora,dentro)):
-            ce,ci=perfil_trava(fe),perfil_trava(fi)
-            g=len(fe)-1
-            faixa(ce,g)
-            faixa(ci[::-1],g)
-            if i==0:
-                faixa([ci[0],ce[0]])
-                guia('05',nome,[horizontal(ci[0]),horizontal(ce[0]),
-                                linha(ponto(fi[0])[:3],ponto(fe[0])[:3])])
-            # Na extremidade de menor ângulo o sentido radial aponta para fora.
-            patches.append((1,g,[extremos(ci,g,0)[1],extremos(ce,g,0)[1]]))
-            patches.append((1,g,[extremos(ce,g,-1)[1],extremos(ci,g,-1)[1]]))
-            guia('05',nome,[(g,[ponto(p) for p in fi]),(g,[ponto(p) for p in fe])])
-            if i==1:
-                guia('05',nome,[horizontal(ce[0])])
-        furo=[horizontal(ci[-1]),linha(ci[-1][-1][:3],ce[-1][-1][:3]),
-              inverter(horizontal(ce[-1])),linha(ce[-1][0][:3],ci[-1][0][:3])]
-        furos.append(furo)
-        guia('05',nome,furo)
-        guia('06',u'Eixo da trava %d'%(k+1),[linha((0.,0.,h),(R*cos(t),R*sin(t),h))])
-    planos.append((h,[colar,ao_contrario(interno)]+furos,True,None))
-    guia('06',u'Eixos XYZ',[linha((-R-3,0,0),(R+3,0,0)),linha((0,-R-3,0),(0,R+3,0)),
-                            linha((0,0,0),(0,0,H))])
-    # As curvas vermelhas são cópias das arestas do modelo. A vista de
-    # conferência do scan fica girada 8° em relação à vista inferior padrão.
-    a_esq=bat-radians(29.)
-    guia('08',u'Entrada do degrau',[arco(0,0,h,rc,rc,a_esq,bat-radians(10.)),
-                                   horizontal(normal[0][-3:]),corte])
-    guia('08',u'Patamar até a trava 2',[contorno_scan])
-    guia('08',u'Abertura do anel',[arco(0,0,h,r,r,a_esq+arco_t*.1,t2+arco_t*.4)])
-    return patches,planos,guias
+            cav=[]
+            # O rebaixo tem dois cantos externos arredondados e uma
+            # parede curta, levemente inclinada em direção ao piso.
+            for a,b in setores:
+                c=arco(a,b,rb,H)
+                if abs(pol(a-x))<1.e-6:
+                    c=[radial(rb-1.65,x,H),radial(rb-.70,x,H),
+                       radial(rb,x+canto*.45,H),c[-1]]
+                if abs(pol(b-y))<1.e-6:
+                    c=[c[0],radial(rb,y-canto*.45,H),radial(rb-.70,y,H),
+                       radial(rb-1.65,y,H)]
+                cav.append(c)
+            crista=juntar(cav)
+            def reduzir(cur,q,z):
+                return [(a*q,b*q,z,w) for a,b,_,w in cur]
+            piso=reduzir(crista,1.-.42/rb,H-fundo)
+            pele([crista,piso],1)
+            fundo_c=[piso,reduzir(piso,.915,H-fundo+.1),
+                     anel(ri+.32*(rb-ri),H-fundo+.48),pe]
+            pele(fundo_c)
+            limites=[]
+            for i,ang0 in [(0,x),(-1,y)]:
+                teto=curva_r(lombo,ang0)
+                lateral=linha(teto[1][0],crista[i])
+                parede=linha(crista[i],piso[i])
+                solo=(3,[s[i] for s in fundo_c])
+                tampa(0.,[[inverter(solo),inverter(parede),inverter(lateral),teto]],i==0,ang0)
+                limites.append(lateral)
+                ref(5,nome,teto,solo,parede,lateral)
+            recortes.extend([limites[0],(3,crista),inverter(limites[-1])])
+            ref(5,nome,(3,crista),(3,pe),(3,piso))
+    tampa(H,[alto,contrario(recortes)])
+    # As três bases acompanham o traçado local da pista. O lado direito
+    # inclina-se para dentro conforme o anel se estreita. A largura de cada
+    # base resulta da distância até a boca e do recuo escolhido.
+    vazios=[]
+    eixos=[]
+    for k,nome in enumerate([u'Trava esquerda',u'Trava direita',u'Trava inferior']):
+        a,larg=map(radians,m[12+2*k:14+2*k])
+        recuo=m[18+k]
+        if not (radians(14)<larg<radians(45) and .12<recuo<1.6):
+            raise ValueError(u'Confira a abertura e o recuo das travas.')
+        if any(abs(pol(a-t))<.5*(larg+v)+.05 for t,v in eixos) or abs(pol(a-e0))<larg*.5+.03:
+            raise ValueError(u'Confira as posições das travas e do degrau.')
+        eixos.append((a,larg))
+        def pares(t):
+            externo=raio_em(ext,t)-recuo
+            interno=max(raio_em(ab,t)+.36,externo-6.15)
+            if externo-interno<2.35:
+                raise ValueError(u'Falta espaço para a base da trava. Confira o furo e o contorno.')
+            return interno,externo
+        cache={}
+        def linha_de(z,frac,mais,faixa):
+            def ponto(t):
+                ang=a+larg*faixa*(t-.5)
+                if ang not in cache:
+                    cache[ang]=pares(ang)
+                u,v=cache[ang]
+                return radial(u+(v-u)*frac+mais,ang,z*h)
+            return amostrar(ponto)
+        # (altura relativa, largura relativa, avanço radial, abertura relativa)
+        interior=[[(0.,.39,0.,.78),(0.,.14,0.,.82),(.16,0.,0.,.86),(.39,0.,0.,.91)],
+                  [(.39,0.,0.,.91),(.735,0.,0.,.968)],[(.735,0.,0.,.968),(1.,0.,0.,1.)]]
+        exterior=[[(0.,.68,0.,.78),(0.,.88,.12*gancho,.82),(.22,1.,.64*gancho,.86),(.39,1.,gancho,.91)],
+                  [(.39,1.,gancho,.91),(.735,1.,0.,.968)],[(.735,1.,0.,.968),(1.,1.,0.,1.)]]
+        for j,(mu,nu) in enumerate(zip(interior,exterior)):
+            A=[linha_de(*p) for p in mu]
+            B=[linha_de(*p) for p in nu]
+            # Confere o afastamento da raiz entre os pontos interpolados.
+            if j==2:
+                for k0 in range(13):
+                    i0=separar(A[-1],k0/12.)[0][-1]
+                    e1=separar(B[-1],k0/12.)[0][-1]
+                    if (hypot(*i0[:2])<raio_em(ab,polar(i0))+.03 or
+                            hypot(*e1[:2])>raio_em(ext,polar(e1))-.03):
+                        raise ValueError(u'A base da trava ultrapassa o contorno. Confira seus ângulos e o recuo.')
+            v=len(A)-1
+            pele(A[::-1],v)
+            pele(B,v)
+            for idx in [0,-1]:
+                pars=[[s[idx] for s in L] for L in (A,B)]
+                malhas.append((1,v,pars if idx==0 else pars[::-1]))
+                ref(3,nome,(v,pars[0]),(v,pars[1]))
+            if j==0:
+                pele([A[0],B[0]],1)
+                ref(3,nome,(3,A[0]),(3,B[0]),(3,B[-1]))
+        raiz=[(3,B[-1]),linha(B[-1][-1],A[-1][-1]),(3,A[-1][::-1]),linha(A[-1][0],B[-1][0])]
+        vazios.append(contrario(raiz))
+        ref(3,nome,*raiz)
+        ref(7,nome,linha((0.,0.,h),radial(R,a,h)))
+    tampa(h,[baixo+[deg],contrario(aberturas)]+vazios,True)
+    ref(7,u'Centro do furo',linha((dx,dy,0.),(dx,dy,H)))
+    ref(7,u'Eixos da peça',linha((-R-2,0.,0.),(R+2,0.,0.)),linha((0.,-R-2,0.),(0.,R+2,0.)))
+    ref(7,u'Eixo da borda',linha((0.,0.,0.),(0.,0.,H)))
+    return malhas,planos,guias
 
 def nos(knots,grau,n):
     for i in range(n+grau-1):
@@ -382,43 +468,14 @@ def superficie(ret):
                 s.Points.SetPoint(i,j,G.Point3d(x,y,z))
     return s
 
-NOMES = ['00 Corpo','01 Diametros','02 Rebaixos','03 Perfil radial','04 Canal e rampa',
-         '05 Travas','06 Eixos','07 Marcas aproximadas','08 Contorno do scan']
-CORES = [(50,63,76),(26,130,157),(52,131,90),(173,74,49),(206,129,16),
-         (143,58,116),(100,103,163),(132,100,70),(228,34,38)]
-CHAVE = 'Peca02_D_mm_graus'
-
-def parametros_salvos(atual,anterior):
-    if atual:
-        v=[float(x) for x in atual.split('|')]
-        if len(v)==len(PADRAO):
-            return v
-    if anterior:
-        # Ao partir da revisão C, descarta os dois campos do antigo
-        # retorno local e mantém as demais medidas do usuário.
-        v=[float(x) for x in anterior.split('|')]
-        if len(v)==25:
-            if abs(v[17]-110.5)<1.e-7:
-                v[17]=PADRAO[17]
-            return v[:22]+[v[24]]
-        # A primeira edição usava o campo 6 para o desnível do anel.
-        if len(v)==21:
-            v[5]=PADRAO[5]
-            for i,antigo in [(13,19.),(15,266.)]:
-                if abs(v[i]-antigo)<1.e-7:
-                    v[i]=PADRAO[i]
-        if len(v) in (21,22):
-            v[16:18]=PADRAO[16:18]
-            return v[:21]+PADRAO[21:]
-    return PADRAO[:]
-
-
 def marcas(m):
     # Curvas de referência no plano superior. A leitura do código é aproximada.
     z=m[2]
-    raio=m[0]/2-5.45
+    raio=m[0]/2-5.55
     escala=min(1.,raio/39.55)
     curvas=[]
+    def circulo(x,y,z,r):
+        return 3,juntar([arco(j*pi/2.,(j+1)*pi/2.,r,z,x,y) for j in range(4)])
     formas={
         '0':[(0,1),(0,4),(1,5),(2,5),(3,4),(3,1),(2,0),(1,0),(0,1)],
         '1':[(0,4),(1.5,5),(1.5,0)],
@@ -436,7 +493,7 @@ def marcas(m):
         'R':[(0,0),(0,5),(2.2,5),(3,4),(3,3.4),(2,2.6),(0,2.6)],
         '<':[(3,4),(0,2.5),(3,1)]}
     def add(nome,c):
-        curvas.append(('07',nome,c))
+        curvas.append(('08',nome,c))
     def letra(ch,x,y,a,tam):
         tracos=[formas[ch]]
         if ch=='A':
@@ -449,28 +506,29 @@ def marcas(m):
                 U,V=(u-1.5)*tam*escala,(v-2.5)*tam*escala
                 pts.append((x+U*sin(a)+V*cos(a),y-U*cos(a)+V*sin(a),z,1.))
             add(u'Inscrição estimada',(1,pts))
-    rot=radians(m[18]-81.25)
-    for texto,inicio,passo in [('5A-2911111(P02Z)',-32.,3.16),('>NR<',-87.5,3.28),('11',4.8,3.)]:
+    rot=radians(m[23]-81.25)
+    for texto,inicio,passo in [('5A-2911111(P02Z)',-31.7,3.20),('>NR<',-87.5,3.28),('11',4.8,3.)]:
         for i,ch in enumerate(texto):
             a=radians(inicio-i*passo)+rot
             r=raio+(1.3*escala if inicio<0 else 0.)
             letra(ch,r*cos(a),r*sin(a),a,.66)
     for i in range(3):
-        a=radians(51.-15.7*i)+rot
+        a=radians(50.85-15.55*i)+rot
         x,y=raio*cos(a),raio*sin(a)
-        for r in (2.32,3.98):
+        for r in (2.33,4.10):
             add(u'Calendário',circulo(x,y,z,r*escala))
         for k in range(12):
             t=pi*k/6+a
             dx,dy=cos(t)*escala,sin(t)*escala
-            add(u'Calendário',linha((x+2.32*dx,y+2.32*dy,z),(x+3.98*dx,y+3.98*dy,z)))
+            add(u'Calendário',linha((x+2.32*dx,y+2.32*dy,z),(x+4.10*dx,y+4.10*dy,z)))
         for j,ch in enumerate(str(21+i)):
             dist=(j-.5)*1.68*escala
             letra(ch,x+dist*sin(a),y-dist*cos(a),a,.48)
-    a=radians(-19.)+rot
+    a=radians(-19.1)+rot
     for r in (1.85,1.45):
         add(u'Símbolo',circulo(raio*cos(a),raio*sin(a),z,r*escala))
     return curvas
+
 
 def gerar_no_rhino(m):
     # Rhino 5 executa este trecho em IronPython 2.7.
@@ -504,13 +562,14 @@ def executar():
     valores=PADRAO[:]
     for obj in rs.SelectedObjects() or []:
         dado=rs.GetUserText(obj,CHAVE)
-        anterior=rs.GetUserText(obj,'Peca02_C_mm_graus') or rs.GetUserText(obj,'Peca02_B_mm_graus') or rs.GetUserText(obj,'Peca02_mm_graus')
-        if dado or anterior:
-            valores=parametros_salvos(dado,anterior)
-            break
+        if dado:
+            salvos=[float(v) for v in dado.split('|')]
+            if len(salvos)==len(CAMPOS):
+                valores=salvos
+                break
     while True:
         campos=rs.PropertyListBox([k for k,v in CAMPOS],['%g'%v for v in valores],
-                      u'Altere as medidas em mm e os ângulos em graus.',u'Peça 02 | Nova versão')
+                      u'Altere as medidas em mm e os ângulos em graus.',u'Peça 02 | Contornos')
         if not campos:
             return
         try:
@@ -523,9 +582,9 @@ def executar():
     if ponto is None:
         return
     i=1
-    while any(rs.IsLayer('P02_%02d - '%i+n) for n in NOMES):
+    while any(rs.IsLayer('P02C_%02d - '%i+n) for n in NOMES):
         i+=1
-    camadas=['P02_%02d - '%i+n for n in NOMES]
+    camadas=['P02C_%02d - '%i+n for n in NOMES]
     trans=G.Transform.Translation(ponto.X,ponto.Y,ponto.Z)
     rs.EnableRedraw(False)
     try:

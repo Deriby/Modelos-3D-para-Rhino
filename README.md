@@ -1,37 +1,40 @@
 # Modelos 3D para Rhino 5
 
-## Peça 02 · Revisão D · Ø90 externo · Ø52 interno · altura de 23 mm
+## Peça 02 · Reconstrução por contornos
 
-**[Baixar o pacote completo (.zip)](https://github.com/Deriby/Modelos-3D-para-Rhino/raw/refs/heads/main/Peca_02/Peca_02_Rhino5.zip)** · [Baixar só o modelo (.3dm)](https://github.com/Deriby/Modelos-3D-para-Rhino/raw/refs/heads/main/Peca_02/Peca_02_Rhino5.3dm)
+**[Baixar o modelo para Rhino 5 (.3dm)](https://github.com/Deriby/Modelos-3D-para-Rhino/raw/refs/heads/main/Peca_02/Peca_02_Rhino5.3dm)** · **[Baixar tudo (.zip)](https://github.com/Deriby/Modelos-3D-para-Rhino/raw/refs/heads/main/Peca_02/Peca_02_Rhino5.zip)**
 
-A revisão D remove a ponta que aparecia ao lado da trava 2. O patamar inferior vai se estreitando até acompanhar o anel. A curva foi estimada pelo vídeo e pelo scan. A borda externa mantém **10 mm** de espessura.
+A vista **01 Inferior - contorno** mostra a peça na orientação dos dois desenhos, com o degrau à esquerda e a região da etiqueta para cima. A face inferior foi construída a partir de duas curvas independentes. A externa define o patamar até a trava direita e a continuação até a parte de baixo do anel. A interna define a entrada do furo, que passa a uma seção circular de Ø52 mm.
 
-![Comparação das revisões C e D com a base da trava 2 ampliada](Peca_02/Vistas_Peca_02.jpg)
+![Modelo e comparação dos contornos da face inferior com os pontos das marcações](Peca_02/Contorno_Peca_02.png)
 
-Abra a vista nomeada **06 Canal junto a trava 2** para conferir essa região no Rhino. Para ver o contorno em vermelho na orientação do scan, abra **05 Contorno do scan** e ative a camada **08 Contorno do scan**.
+Os pontos vermelhos foram lidos manualmente das duas marcações. As linhas verdes seguem as arestas do sólido, inclusive atrás das travas. A comparação com a imagem serve para conferir a forma. A precisão em milímetros depende da medição da peça física.
 
 | Arquivo | Conteúdo |
 | --- | --- |
-| [Modelo 3D](Peca_02/Peca_02_Rhino5.3dm) | Um sólido NURBS fechado em milímetros, seis vistas nomeadas e oito camadas de curvas auxiliares |
-| [Guia em PDF](Peca_02/Guia_Peca_02.pdf) | Comparação das revisões, vistas das duas faces, corte pela trava e medidas estimadas |
-| [Script de ajuste](Peca_02/Ajustar_Peca_02.py) | 23 parâmetros para gerar uma cópia editável no Rhino 5 |
-| [Vista inferior corrigida](Peca_02/Contorno_Peca_02.png) | Peça na orientação da vista 06, sem linhas auxiliares |
-| [Antes e depois](Peca_02/Vistas_Peca_02.jpg) | Comparação das revisões C e D com a trava 2 ampliada |
+| [Modelo 3D](Peca_02/Peca_02_Rhino5.3dm) | Um sólido NURBS fechado, sete vistas nomeadas e oito camadas de curvas auxiliares |
+| [Guia em PDF](Peca_02/Guia_Peca_02.pdf) | Contornos, cotas, vistas e instruções para ajustar o modelo |
+| [Script de ajuste](Peca_02/Ajustar_Peca_02.py) | Gerador com 27 parâmetros que cria uma nova cópia no Rhino 5 |
+| [Conferência dos contornos](Peca_02/Contorno_Peca_02.png) | Face inferior e pontos dos dois traçados |
+| [Vistas da peça](Peca_02/Vistas_Peca_02.jpg) | Face superior, face inferior, perspectivas e lateral cotada |
 
-Para ajustar as medidas, extraia o ZIP, abra o modelo e selecione o sólido. Execute `_RunPythonScript`, escolha `Ajustar_Peca_02.py`, altere os valores e clique em um ponto livre. O script cria uma cópia em novas camadas a partir dos parâmetros salvos. Edições manuais posteriores ficam no original.
+### Medidas e ajustes
 
-| Campo | Ajuste | Valor inicial |
-| --- | --- | --- |
-| 17 | Posição do degrau no início do patamar | 56,5° |
-| 18 | Arco do degrau até o fim da transição para o canal | 120,5° |
-| 22 | Arco do degrau até o início do estreitamento | 45° |
-| 23 | Recuo do degrau em relação à borda | 1,55 mm |
+As medidas informadas são **Ø90 mm externo, Ø52 mm de passagem, altura total de 23 mm com as travas e borda de 10 mm**. A origem fica no eixo da borda, com Z0 nas pontas das travas. O deslocamento do furo em X e Y foi estimado em −0,20 e +0,80 mm. Confira também os ganchos, as seções do canal e os rebaixos antes de fabricar. As inscrições são aproximadas e ficam em curvas ocultas, sem gravação.
 
-Ao ler a revisão C, o script descarta os dois campos que criavam o ressalto. Para trabalhar à mão, ative as camadas 01 a 06. As curvas são independentes do sólido. A camada 07 contém traços aproximados das inscrições, sem gravação.
+Extraia o ZIP, abra o novo 3DM, selecione o sólido e execute `_RunPythonScript`. Escolha `Ajustar_Peca_02.py`, edite as medidas e clique em um ponto livre. O script usa os parâmetros salvos nesta reconstrução. Edições manuais posteriores ficam no sólido original. As versões anteriores usam outro conjunto de parâmetros.
 
-**Antes de fabricar**, confira a altura e a posição das travas, os rebaixos e o canal na peça física. As cotas informadas são Ø90, Ø52, altura de 23 mm e borda de 10 mm. Os intervalos de 150°, 105° e 105° entre travas são estimativas a partir do scan. O modelo usa círculos concêntricos e inclui as travas na altura total.
+| Campos | Ajuste |
+| --- | --- |
+| 01 a 08 | Diâmetros, alturas, espessura, canal e posição do furo |
+| 09 a 11 | Comprimento do degrau e posição das duas curvas à direita |
+| 12 a 21 | Ganchos, posição, abertura e recuo individual das três travas |
+| 22 a 26 | Profundidade, margem, ângulos e passo dos sete rebaixos |
+| 27 | Transição entre a entrada do furo e a passagem circular |
 
-O arquivo 3DM foi reaberto e validado como sólido fechado. Os 23 parâmetros foram testados individualmente na geração da geometria. O script ainda não foi executado no Rhino 5.
+Para trabalhar à mão, ative a camada **01 Contorno inferior** ou **02 Boca e passagem**, selecione uma curva e pressione F10. As curvas auxiliares são independentes do corpo.
+
+O arquivo foi reaberto em dois leitores do formato e validado como um único sólido fechado em milímetros. Os 27 parâmetros foram testados individualmente no gerador. O script ainda não foi executado dentro do Rhino 5.
 
 ## Peça 01 · 116 × 104 × 33 mm
 
