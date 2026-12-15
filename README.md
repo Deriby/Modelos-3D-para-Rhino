@@ -1,6 +1,20 @@
 # Modelos 3D para Rhino 5
 
-## Peça 02 · Reconstrução por contornos
+## Peça 02 · Ajuste no modelo editado
+
+**[Baixar o 3DM corrigido para Rhino 5](https://github.com/Deriby/Modelos-3D-para-Rhino/raw/refs/heads/main/Peca_02/Ajuste/Peca_02_Ajustada_Rhino5.3dm)** · **[Baixar o pacote completo (.zip)](https://github.com/Deriby/Modelos-3D-para-Rhino/raw/refs/heads/main/Peca_02/Ajuste/Peca_02_Ajustada_Rhino5.zip)** · [Guia em PDF](Peca_02/Ajuste/Guia_Ajuste.pdf)
+
+As duas curvas vermelhas do arquivo editado definem as arestas da boca do furo e do canal entre as travas direita e inferior. O corpo é um único sólido NURBS fechado. A parede externa mede aproximadamente Ø89,24 mm, a passagem Ø52 mm, a altura total 23 mm e a borda 10 mm.
+
+[![Face inferior e vista ampliada com as duas guias sobre as arestas corrigidas](Peca_02/Ajuste/Conferencia_Ajuste.png)](Peca_02/Ajuste/Conferencia_Ajuste.png)
+
+Para conferir, abra a vista nomeada **08 Detalhe entre travas** e ligue a camada **09 Curvas das setas**. A comparação das arestas com as guias ficou dentro de 0,001 mm nas 3.939 amostras verificadas no arquivo. A curva curta sob a trava inferior ficou na camada **10 Curvas de trabalho** como referência. Sua ponta fica a 0,8 mm da guia externa. Uma transição tangente liga essa guia à borda existente.
+
+O [script opcional de conferência](Peca_02/Ajuste/Conferir_Curvas.py) abre a vista 08, exibe as guias e mede a distância até as arestas em 501 pontos por curva. Para usá-lo, extraia o ZIP e execute `_RunPythonScript` no Rhino 5. A rotina de cálculo foi testada fora do Rhino. A integração com o Rhino 5 ainda não foi executada.
+
+Para editar os contornos, use as curvas das camadas **01** e **02** com F10. As curvas são independentes do sólido. O gerador da versão anterior abaixo recria a peça de base e não reproduz as edições manuais desta versão.
+
+## Peça 02 · Reconstrução por contornos (versão anterior)
 
 **[Baixar o modelo para Rhino 5 (.3dm)](https://github.com/Deriby/Modelos-3D-para-Rhino/raw/refs/heads/main/Peca_02/Peca_02_Rhino5.3dm)** · **[Baixar tudo (.zip)](https://github.com/Deriby/Modelos-3D-para-Rhino/raw/refs/heads/main/Peca_02/Peca_02_Rhino5.zip)**
 
