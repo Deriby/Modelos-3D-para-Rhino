@@ -1,23 +1,27 @@
 # Modelos 3D para Rhino 5
 
-## Peça 02 · Ø90 externo · Ø52 interno · altura de 23 mm
+## Peça 02 · Revisão B · Ø90 externo · Ø52 interno · altura de 23 mm
 
 **[Baixar o pacote completo (.zip)](https://github.com/Deriby/Modelos-3D-para-Rhino/raw/refs/heads/main/Peca_02/Peca_02_Rhino5.zip)** · [Baixar só o modelo (.3dm)](https://github.com/Deriby/Modelos-3D-para-Rhino/raw/refs/heads/main/Peca_02/Peca_02_Rhino5.3dm)
 
-![Face superior com sete rebaixos e face inferior com três travas, canal e batente](Peca_02/Vistas_Peca_02.jpg)
+O patamar e o anel interno agora formam uma única face plana. A borda externa mede **10 mm** do topo à base externa. A vista inferior mostra em verde o contorno atualizado.
+
+![Vista inferior com o patamar contínuo, perspectiva e vista lateral com a borda de 10 mm e altura de 23 mm](Peca_02/Vistas_Peca_02.jpg)
 
 | Arquivo | Conteúdo |
 | --- | --- |
 | [Modelo 3D](Peca_02/Peca_02_Rhino5.3dm) | Um sólido NURBS fechado em milímetros, quatro vistas nomeadas e sete camadas de curvas auxiliares |
-| [Guia em PDF](Peca_02/Guia_Peca_02.pdf) | Comparação com a referência, corte pela trava, posição dos encaixes e medidas estimadas |
-| [Script de ajuste](Peca_02/Ajustar_Peca_02.py) | 21 parâmetros para gerar uma cópia no Rhino 5, incluindo a posição individual das três travas |
-| [Vistas da peça](Peca_02/Vistas_Peca_02.jpg) | Imagens das duas faces geradas a partir do sólido |
+| [Guia em PDF](Peca_02/Guia_Peca_02.pdf) | Conferência da revisão, vistas das duas faces, corte pela trava e medidas estimadas |
+| [Script de ajuste](Peca_02/Ajustar_Peca_02.py) | 22 parâmetros, incluindo a espessura da borda no sexto campo e o arco inicial do patamar no último |
+| [Vistas da peça](Peca_02/Vistas_Peca_02.jpg) | Contorno da união e cotas da vista lateral |
 
 Para ajustar as medidas, extraia o ZIP, abra o modelo e selecione o sólido. Execute `_RunPythonScript`, escolha `Ajustar_Peca_02.py`, altere os valores e clique em um ponto livre. O script cria uma cópia em novas camadas a partir dos parâmetros salvos. Edições manuais posteriores ficam no original.
 
 Para trabalhar à mão, ative as camadas 01 a 06. As curvas são independentes do sólido. A camada 07 contém traços aproximados das inscrições, sem gravação.
 
-**Antes de fabricar**, confira a altura e a posição das travas, os rebaixos e o canal na peça física. Apenas Ø90, Ø52 e a altura de 23 mm vieram cotados. O modelo usa círculos concêntricos e inclui as travas na altura total. O arquivo 3DM foi reaberto e validado. Os 21 parâmetros foram testados individualmente na geração da geometria. O script ainda não foi executado no Rhino 5.
+**Antes de fabricar**, confira a altura e a posição das travas, os rebaixos e o canal na peça física. As cotas informadas são Ø90, Ø52, altura de 23 mm e borda de 10 mm. Os intervalos de 150°, 105° e 105° entre travas são estimativas a partir do scan. O modelo usa círculos concêntricos e inclui as travas na altura total.
+
+O arquivo 3DM foi reaberto e validado como sólido fechado. Os 22 parâmetros foram testados individualmente na geração da geometria. O script ainda não foi executado no Rhino 5.
 
 ## Peça 01 · 116 × 104 × 33 mm
 

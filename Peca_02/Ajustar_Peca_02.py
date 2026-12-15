@@ -20,7 +20,7 @@ CAMPOS = [
     (u'Altura total, incluindo as travas',23.),
     (u'Altura das travas até a base plana',8.3),
     (u'Diâmetro do anel sob o canal',64.5),
-    (u'Desnível da base até a borda externa',4.),
+    (u'Espessura da borda externa',10.),
     (u'Profundidade do canal a partir da borda',2.9),
     (u'Saliência radial do gancho da trava',1.65),
     (u'Recuo da trava em relação ao furo',.35),
@@ -28,14 +28,15 @@ CAMPOS = [
     (u'Margem do furo até os rebaixos',3.2),
     (u'Margem externa dos rebaixos',3.4),
     (u'Arco da base de cada trava (°)',30.),
-    (u'Centro da trava 1 (°)',19.),
+    (u'Centro da trava 1 (°)',12.),
     (u'Centro da trava 2 (°)',162.),
-    (u'Centro da trava 3 (°)',266.),
+    (u'Centro da trava 3 (°)',267.),
     (u'Ângulo do batente do canal (°)',60.),
-    (u'Extensão da rampa (°)',75.),
+    (u'Arco do batente até o canal pleno (°)',120.),
     (u'Centro do primeiro rebaixo (°)',81.25),
     (u'Passo entre rebaixos (°)',27.5),
-    (u'Abertura de cada rebaixo (°)',17.5)]
+    (u'Abertura de cada rebaixo (°)',17.5),
+    (u'Arco inicial do patamar largo (°)',20.)]
 PADRAO = [v for k,v in CAMPOS]
 
 def linha(a,b):
@@ -76,10 +77,11 @@ def secao(pr,x=0.,y=0.,ang=0.):
 
 def construir(medidas):
     # Z0 passa pelas pontas das travas. Todos os ângulos usam a vista de topo.
-    D,d,H,h,dc,des,prof,gancho,recuo,fundo,margem_i,margem_e=medidas[:12]
-    arco_t,t1,t2,t3,bat,rampa,primeiro,passo,abertura=map(radians,medidas[12:])
+    D,d,H,h,dc,esp,prof,gancho,recuo,fundo,margem_i,margem_e=medidas[:12]
+    arco_t,t1,t2,t3,bat,rampa,primeiro,passo,abertura,plataforma=map(radians,medidas[12:])
     R,r,rc=D/2,d/2,dc/2
-    base=h+des
+    base=H-esp
+    des=base-h
     teto=base+prof
     ri,ro=r+recuo,rc-.35
     larg=ro-ri
@@ -88,13 +90,13 @@ def construir(medidas):
     if not all(0<v<1000 for v in medidas[:12]) or not all(abs(v)<=3600 for v in medidas[12:]):
         raise ValueError(u'Confira as medidas em mm e os ângulos.')
     if not (r>=12 and r+3.5<rc<R-7 and 1.5<des and prof>=.8 and h>=4.5):
-        raise ValueError(u'Confira os diâmetros, a altura das travas e a seção do canal.')
+        raise ValueError(u'Confira os diâmetros e as alturas. A borda e as travas precisam deixar mais de 1,5 mm para o desnível.')
     if not (r+1.9<ra<rc-.4 and ra+7<rb<R-1.45 and H-max(fundo,3.7)>teto+.8 and H>h+10):
         raise ValueError(u'Confira as margens dos rebaixos e a espessura entre os rebaixos e o canal.')
     if not (.8<=fundo<=5 and .35<=gancho<=3.5 and 3.4<=larg and .05<=recuo and gancho<.9*larg):
         raise ValueError(u'Confira o recuo e o gancho das travas, a passagem e a profundidade dos rebaixos.')
-    if not (radians(8)<=arco_t<=radians(60) and radians(8)<=rampa<=pi):
-        raise ValueError(u'Arco da trava de 8° a 60° e rampa de 8° a 180°.')
+    if not (radians(8)<=arco_t<=radians(60) and radians(2)<=plataforma<=radians(80) and plataforma+radians(8)<=rampa<=pi):
+        raise ValueError(u'Trava de 8° a 60°, patamar de 2° a 80° e arco total de até 180°, pelo menos 8° maior que o patamar.')
     if not (radians(8)<=abertura<passo-radians(1.) and 6*passo+abertura<radians(355)):
         raise ValueError(u'Confira a abertura e o passo dos sete rebaixos.')
     if any((t-s)%(2*pi)<arco_t+.02 for i,t in enumerate(ts) for j,s in enumerate(ts) if i!=j):
@@ -208,49 +210,59 @@ def construir(medidas):
             linha((rm,0,H),(borda,0,H)),secao(perfil(borda,H-.65,.65,0,pi/2)),
             linha((R,0,H-.65),(R,0,base)),linha((R,0,base),(labio,0,base))])
 
-    # Canal inferior. As duas seções têm o mesmo número de pontos. A rampa
-    # interpola entre o patamar ao lado do batente e o canal de seção completa.
+    # A face plana do anel e o patamar formam uma única face em Z=h.
+    # Seu contorno externo é também a borda inicial da superfície do canal.
     def fracao(k):
         return rc+(labio-rc)*k
     cheio=[(rc,h),(rc,h+.38*des),(rc,base-.25*des),
            (fracao(.08),base+.1*prof),(fracao(.16),base+.58*prof),
            (fracao(.29),teto),(fracao(.51),teto),(fracao(.73),teto),
            (fracao(.84),base),(labio,base)]
-    plano=[(rc,h),(fracao(.16),h),(fracao(.35),h),(fracao(.53),h),
-           (fracao(.71),h),(fracao(.88),h),(labio-.36,h),
-           (labio-.02,h),(labio,base-1.),(labio,base)]
-    colar=[]
-    aba=[]
-    def canal(a,b,valores):
-        net=[]
-        for (r1,z1),(r2,z2) in zip(plano,cheio):
-            p=[]
-            for j,t in enumerate(valores):
-                rad=r1+(r2-r1)*t
-                z=z1+(z2-z1)*t
-                p.append(anel(a,b,rad,z)[j])
-            net.append(p)
-        faixa(net,3)
-        colar.append(horizontal(net[0]))
-        aba.append(horizontal(net[-1]))
-    ini=bat+rampa*.4
-    meio_rampa=bat+rampa*.70
-    final=bat+rampa
-    canal(bat,ini,[0,0,0])
-    canal(ini,meio_rampa,[0,0,.5])
-    canal(meio_rampa,final,[.5,1,1])
-    lados=dividir(final,bat+2*pi)
-    for a,b in zip(lados,lados[1:]):
-        canal(a,b,[1,1,1])
+    limite=labio-.24
+    lateral=[(limite,h+f*des) for f in (0.,.18,.32,.48,.64,.75,.85,.95)]
+    lateral.extend([(labio-.12,base),(labio,base)])
     def radial(pr,ang):
         return 3,[(u*cos(ang),u*sin(ang),v,1.) for u,v in pr]
-    degrau=[radial(plano,bat),inverter(radial(cheio,bat))]
+    def ponto_em(raio,t):
+        return (raio*cos(t),raio*sin(t),h)
+    inicio=bat+plataforma
+    final=bat+rampa
+    corte=linha(ponto_em(rc,bat),ponto_em(limite,bat))
+    colar=[corte]
+    aba=[]
+    # A curva anotada se aproxima do anel perto da trava 2. Os controles
+    # intermediários são frações do percurso radial até a seção completa.
+    # A média nos nós mantém a tangência entre trechos quadráticos.
+    passos=[0.,.194,.342,.425,.480,.524,.672,.842,.945,1.]
+    n=len(passos)
+    malha=[[] for par in cheio]
+    def trecho_canal(a,b,progresso):
+        for fila,(r1,z1),(r2,z2) in zip(malha,lateral,cheio):
+            for j,t in enumerate(progresso):
+                if j==0 and fila:
+                    continue
+                rad=r1+(r2-r1)*t
+                z=z1+(z2-z1)*t
+                fila.append(anel(a,b,rad,z)[j])
+    trecho_canal(bat,inicio,[0.,0.,0.])
+    for i,t in enumerate(passos):
+        v0=(t+passos[i-1])/2 if i else 0.
+        v1=(t+passos[i+1])/2 if i+1<n else 1.
+        trecho_canal(inicio+(final-inicio)*i/n,inicio+(final-inicio)*(i+1)/n,[v0,t,v1])
+    faixa(malha,3)
+    colar.append(horizontal(malha[0]))
+    aba.append(horizontal(malha[-1]))
+    # Um único trecho de revolução completa o restante do canal.
+    normal=girar(dividir(final,bat+2*pi),cubica(cheio),3)
+    colar.append(horizontal(normal[0]))
+    aba.append(horizontal(normal[-1]))
+    degrau=[corte,radial(lateral,bat),inverter(radial(cheio,bat))]
     planos.append((0.,[degrau],False,bat))
     planos.append((base,[externo,ao_contrario(aba)],True,None))
     guia('03',u'Perfil do canal em XZ',[radial(cheio,0)])
     guia('04',u'Batente',degrau)
-    guia('04',u'Fim da rampa',[radial(cheio,final)])
-    guia('04',u'Arco da rampa',[arco(0,0,h,labio,labio,bat,final)])
+    guia('04',u'Fim da transição',[radial(cheio,final)])
+    guia('04',u'União do patamar com o anel',[colar[1]])
     guia('04',u'Fundo do canal',[arco(0,0,teto,fracao(.51),fracao(.51),final,bat+2*pi)])
     # Travas. O lado interno arredondado e o ressalto externo se unem pelas
     # extremidades inclinadas. A largura angular diminui em direção à ponta.
@@ -332,7 +344,25 @@ NOMES = ['00 Corpo','01 Diametros','02 Rebaixos','03 Perfil radial','04 Canal e 
          '05 Travas','06 Eixos','07 Marcas aproximadas']
 CORES = [(50,63,76),(26,130,157),(52,131,90),(173,74,49),(206,129,16),
          (143,58,116),(100,103,163),(132,100,70)]
-CHAVE = 'Peca02_mm_graus'
+CHAVE = 'Peca02_B_mm_graus'
+
+def parametros_salvos(atual,anterior):
+    if atual:
+        return [float(x) for x in atual.split('|')]
+    if anterior:
+        # Preserva as medidas editadas na primeira versão. O sexto campo
+        # antigo era o desnível do anel e passou a ser a espessura da borda.
+        v=[float(x) for x in anterior.split('|')]
+        if len(v)!=21:
+            raise ValueError(u'Dados da peça anterior incompletos.')
+        v[5]=PADRAO[5]
+        for i,padrao_antigo in [(13,19.),(15,266.),(17,75.)]:
+            if abs(v[i]-padrao_antigo)<1.e-7:
+                v[i]=PADRAO[i]
+        v.append(min(PADRAO[-1],max(2.,v[17]-8.)))
+        return v
+    return PADRAO[:]
+
 
 def marcas(m):
     # Curvas de referência no plano superior. A leitura do código é aproximada.
@@ -425,8 +455,9 @@ def executar():
     valores=PADRAO[:]
     for obj in rs.SelectedObjects() or []:
         dado=rs.GetUserText(obj,CHAVE)
-        if dado:
-            valores=[float(x) for x in dado.split('|')]
+        anterior=rs.GetUserText(obj,'Peca02_mm_graus')
+        if dado or anterior:
+            valores=parametros_salvos(dado,anterior)
             break
     while True:
         campos=rs.PropertyListBox([k for k,v in CAMPOS],['%g'%v for v in valores],
